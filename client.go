@@ -141,6 +141,11 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) ([]byte, erro
 	if !ValidVoiceID(r.VoiceID) || !ValidModelID(r.ModelID) {
 		return nil, errors.New("invalid voice or model ID")
 	}
+	if r.Settings != nil {
+		if err := r.Settings.Validate(); err != nil {
+			return nil, err
+		}
+	}
 	body, err := json.Marshal(struct {
 		Text     string         `json:"text"`
 		ModelID  string         `json:"model_id"`

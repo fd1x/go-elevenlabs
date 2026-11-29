@@ -135,6 +135,16 @@ func TestVoiceSettingsRanges(t *testing.T) {
 	require.NoError(t, elevenlabs.VoiceSettings{Speed: &two}.Validate())
 }
 
+func TestGenerateRefusesSettingsOutOfRange(t *testing.T) {
+	fake := &elevenlabstest.Fake{}
+	bad := request
+	high := 2.0
+	bad.Settings = &elevenlabs.VoiceSettings{Stability: &high}
+	_, err := newClient(t, fake, time.Second).Generate(t.Context(), key, bad)
+	require.ErrorContains(t, err, "stability")
+	require.Empty(t, fake.Calls())
+}
+
 func TestAnUnreachableServerIsAnError(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()

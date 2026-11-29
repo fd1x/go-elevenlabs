@@ -75,4 +75,7 @@ func TestAStudioTimeoutSaysAChangeMayHaveHappened(t *testing.T) {
 	})
 	_, err := newClient(t, slow, 50*time.Millisecond).CreateChapter(t.Context(), key, "p", "tag")
 	require.ErrorIs(t, err, elevenlabs.ErrStudioTimeout)
+	_, err = newClient(t, slow, 50*time.Millisecond).Chapters(t.Context(), key, "p")
+	require.ErrorIs(t, err, elevenlabs.ErrTimeout, "a read changes nothing")
+	require.NotErrorIs(t, err, elevenlabs.ErrStudioTimeout)
 }

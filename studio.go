@@ -206,7 +206,7 @@ func (c *Client) studioBody(ctx context.Context, key Key, method, path, contentT
 		return because(ErrStudio, strings.TrimPrefix(strings.TrimPrefix(err.Error(), ErrKey.Error()), ": "))
 	case errors.As(err, &refused) && refused.Status == http.StatusForbidden:
 		return because(ErrStudio, refused.Message)
-	case errors.Is(err, ErrTimeout):
+	case errors.Is(err, ErrTimeout) && method != http.MethodGet:
 		return ErrStudioTimeout
 	case err != nil:
 		return err
