@@ -1,0 +1,24 @@
+---
+
+# Managed by fd1x/infrastructure-github.
+# Manual edits will be overwritten on the next `terraform apply`.
+
+name: Frontend Super-Linter
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '.github/CODEOWNERS'
+      - '.gitattributes'
+      - '.gitignore'
+      - 'LICENSE'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  superlinter:
+    name: superlinter
+    uses: fd1x/.github/.github/workflows/superlinter-frontend.yml@c37cee6f40c2fbf49e8cbdf9d33d9b6da1bdbb72  # v20261126-1
