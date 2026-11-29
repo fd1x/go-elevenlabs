@@ -1,0 +1,34 @@
+---
+
+# see https://taskfile.dev/docs/reference/schema#version
+version: '3'
+
+silent: true
+
+includes:
+  claude:
+    taskfile: ../tooling/taskfiles/claude.yml
+    flatten: true
+    optional: true
+  go:
+    taskfile: ../tooling/taskfiles/go.yml
+    flatten: true
+  markdown:
+    taskfile: ../tooling/taskfiles/markdown.yml
+    flatten: true
+    optional: true
+  semgrep:
+    taskfile: ../tooling/taskfiles/semgrep.yml
+    flatten: true
+  yaml:
+    taskfile: ../tooling/taskfiles/yaml.yml
+    flatten: true
+    optional: true
+
+tasks:
+  lint:
+    desc: Lint Go, Markdown and YAML
+    cmds:
+      - task: lint-go
+      - task: lint-markdown
+      - task: lint-yaml
