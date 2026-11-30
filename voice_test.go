@@ -1,6 +1,7 @@
 package elevenlabs_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -57,6 +58,31 @@ func TestLabelsSetAtOnceAreAllKept(t *testing.T) {
 		require.NoError(t, err)
 	}
 	fake.Voices(func(all *[]*elevenlabstest.FakeVoice) { assert.Len(t, (*all)[1].Labels, len(labels)) })
+}
+
+func TestAWaitingChangeIsGivenUpAndOtherVoicesGoOn(t *testing.T) {
+	began, release := make(chan struct{}), make(chan struct{})
+	fake := &elevenlabstest.Fake{}
+	c := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/edit") && strings.Contains(r.URL.Path, "voiceB") {
+			close(began)
+			<-release
+		}
+		fake.ServeHTTP(w, r)
+	}), 5*time.Second)
+	fake.Voices(func(all *[]*elevenlabstest.FakeVoice) {
+		*all = append(*all, &elevenlabstest.FakeVoice{ID: "voiceC", Name: "Cleo", Category: "generated"})
+	})
+	first := make(chan error, 1)
+	go func() { first <- c.SetVoiceLabel(t.Context(), key, "voiceB", "a", "x") }()
+	<-began
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	half := 0.5
+	require.ErrorIs(t, c.SetVoiceSettings(ctx, key, "voiceB", elevenlabs.VoiceSettings{Stability: &half}), context.Canceled)
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "voiceC", "a", "x"))
+	close(release)
+	require.NoError(t, <-first)
 }
 
 func TestAVoiceIsDeleted(t *testing.T) {

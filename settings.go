@@ -35,8 +35,11 @@ func (c *Client) SetVoiceSettings(ctx context.Context, key Key, id string, s Voi
 	if len(changes) == 0 {
 		return nil
 	}
-	c.editing.Lock()
-	defer c.editing.Unlock()
+	done, err := c.edit(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer done()
 	ctx, cancel := context.WithTimeout(ctx, min(c.timeout, 30*time.Second))
 	defer cancel()
 	path := voicePath(id) + "/settings"

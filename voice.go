@@ -38,8 +38,11 @@ func (c *Client) SetVoiceLabel(ctx context.Context, key Key, id, label, value st
 	if !ValidVoiceID(id) || label == "" {
 		return errors.New("invalid voice ID or label")
 	}
-	c.editing.Lock()
-	defer c.editing.Unlock()
+	done, err := c.edit(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer done()
 	ctx, cancel := context.WithTimeout(ctx, min(c.timeout, 30*time.Second))
 	defer cancel()
 	v, err := c.voice(ctx, key, id)
@@ -79,6 +82,27 @@ func (c *Client) SetVoiceLabel(ctx context.Context, key Key, id, label, value st
 		return ErrDescription
 	}
 	return nil
+}
+
+// edit waits until no other change to the voice is under way, and keeps others
+// waiting until done is called.
+func (c *Client) edit(ctx context.Context, id string) (done func(), err error) {
+	c.mu.Lock()
+	if c.editing == nil {
+		c.editing = map[string]chan struct{}{}
+	}
+	slot, ok := c.editing[id]
+	if !ok {
+		slot = make(chan struct{}, 1)
+		c.editing[id] = slot
+	}
+	c.mu.Unlock()
+	select {
+	case slot <- struct{}{}:
+		return func() { <-slot }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // DeleteVoice takes a voice off the account, which frees its slot. A voice

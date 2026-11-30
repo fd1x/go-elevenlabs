@@ -132,8 +132,11 @@ type Client struct {
 	base    string
 	timeout time.Duration
 	http    *http.Client
-	// editing keeps two changes to a voice from each sending back what they read.
-	editing sync.Mutex
+
+	// editing has a slot per voice, so that two changes to one do not each send
+	// back what they read.
+	mu      sync.Mutex
+	editing map[string]chan struct{}
 }
 
 // New returns a client for base; generations take at most timeout.
