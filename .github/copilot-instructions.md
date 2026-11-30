@@ -8,7 +8,7 @@ This repository is a Go project in the [@fd1x](https://github.com/fd1x) fleet. `
 
 ## Build, test and lint
 
-Everything runs through Taskfile targets — `task build`, `task test`, `task lint`, `task run -- <subcommand>`. **Never run bare `go build`, `go test`, `go run` or `golangci-lint`.** If a needed command has no task, add it to the Taskfile first, then call it.
+Everything runs through Taskfile targets — `task build`, `task test`, `task lint`, `task run -- <subcommand>`, `task serve` for a server. **Never run bare `go build`, `go test`, `go run` or `golangci-lint`.** If a needed command has no task, add it to the Taskfile first, then call it.
 
 Operational checks go through the Taskfile too (`task status`, `task health`, `task restart`) rather than bare `curl`, `lsof`, `kill` or `pkill`.
 
