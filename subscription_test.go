@@ -24,8 +24,8 @@ func TestTheSubscriptionIsRead(t *testing.T) {
 	require.ErrorIs(t, err, elevenlabs.ErrKey)
 	require.ErrorContains(t, err, "user_read")
 
-	for body, ok := range map[string]bool{`{}`: false, `{"character_count":1}`: false, `[]`: false,
-		`{"character_count":0,"character_limit":0,"next_character_count_reset_unix":null}`: true} {
+	for body, ok := range map[string]bool{`{}`: false, `{"tier":"free","character_count":1}`: false, `{"character_count":0,"character_limit":0}`: false, `[]`: false,
+		`{"tier":"","character_count":0,"character_limit":0,"next_character_count_reset_unix":null}`: true} {
 		c = newClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) }), time.Second)
 		got, err = c.Subscription(t.Context(), key)
 		assert.Equal(t, ok, err == nil, body)

@@ -32,10 +32,14 @@ var ErrChangeTimeout = errors.New("ElevenLabs did not answer in time, so the voi
 // value is empty. Its name, description and other labels are sent back as they
 // are, since an edit may replace them, and the result is read again. A
 // description longer than an edit accepts is left out, which may lose it.
+// ElevenLabs documents four label keys; others are sent too, and ErrLabel says
+// if they are not kept.
 func (c *Client) SetVoiceLabel(ctx context.Context, key Key, id, label, value string) error {
 	if !ValidVoiceID(id) || label == "" {
 		return errors.New("invalid voice ID or label")
 	}
+	c.editing.Lock()
+	defer c.editing.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, min(c.timeout, 30*time.Second))
 	defer cancel()
 	v, err := c.voice(ctx, key, id)
@@ -77,8 +81,8 @@ func (c *Client) SetVoiceLabel(ctx context.Context, key Key, id, label, value st
 	return nil
 }
 
-// DeleteVoice takes a voice off the account, which frees its slot. One the
-// account made is gone for good.
+// DeleteVoice takes a voice off the account, which frees its slot. A voice
+// the account made is gone for good.
 func (c *Client) DeleteVoice(ctx context.Context, key Key, id string) error {
 	if !ValidVoiceID(id) {
 		return errors.New("invalid voice ID")

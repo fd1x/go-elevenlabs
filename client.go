@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -131,6 +132,8 @@ type Client struct {
 	base    string
 	timeout time.Duration
 	http    *http.Client
+	// editing keeps two changes to a voice from each sending back what they read.
+	editing sync.Mutex
 }
 
 // New returns a client for base; generations take at most timeout.

@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,6 +40,23 @@ func TestALabelIsSetAndTheRestOfTheVoiceIsKept(t *testing.T) {
 	for _, id := range []string{"voiceA", "nope", "../x"} {
 		require.Error(t, c.SetVoiceLabel(t.Context(), key, id, "soundoff", "hidden"), id)
 	}
+}
+
+func TestLabelsSetAtOnceAreAllKept(t *testing.T) {
+	fake := &elevenlabstest.Fake{}
+	c := newClient(t, fake, 5*time.Second)
+	labels := []string{"a", "b", "c", "d", "e", "f"}
+	errs := make(chan error, len(labels))
+	var wg sync.WaitGroup
+	for _, label := range labels {
+		wg.Go(func() { errs <- c.SetVoiceLabel(t.Context(), key, "voiceB", label, "x") })
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		require.NoError(t, err)
+	}
+	fake.Voices(func(all *[]*elevenlabstest.FakeVoice) { assert.Len(t, (*all)[1].Labels, len(labels)) })
 }
 
 func TestAVoiceIsDeleted(t *testing.T) {
