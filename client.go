@@ -63,6 +63,8 @@ func (e *StatusError) Error() string {
 var (
 	voiceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	modelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	// generationID bounds what a response header may put on disk.
+	generationID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 // ValidVoiceID reports whether id can be a voice ID; it becomes part of a URL.
@@ -106,6 +108,15 @@ type Request struct {
 	Seed     uint32
 }
 
+// Speech is what a generation made.
+type Speech struct {
+	Audio []byte
+	// HistoryItemID and RequestID are ElevenLabs' own for it, empty where the
+	// answer named none: the headers that carry them are undocumented.
+	HistoryItemID string
+	RequestID     string
+}
+
 // Voice is one voice the account has.
 type Voice struct {
 	ID       string `json:"voice_id"`
@@ -147,14 +158,14 @@ func New(base string, timeout time.Duration) *Client {
 	}}
 }
 
-// Generate speaks the text and returns the MP3.
-func (c *Client) Generate(ctx context.Context, key Key, r Request) ([]byte, error) {
+// Generate speaks the text as an MP3.
+func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, error) {
 	if !ValidVoiceID(r.VoiceID) || !ValidModelID(r.ModelID) {
-		return nil, errors.New("invalid voice or model ID")
+		return Speech{}, errors.New("invalid voice or model ID")
 	}
 	if r.Settings != nil {
 		if err := r.Settings.Validate(); err != nil {
-			return nil, err
+			return Speech{}, err
 		}
 	}
 	body, err := json.Marshal(struct {
@@ -164,23 +175,30 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) ([]byte, erro
 		Seed     uint32         `json:"seed"`
 	}{r.Text, r.ModelID, r.Settings, r.Seed})
 	if err != nil {
-		return nil, fmt.Errorf("encode the request: %w", err)
+		return Speech{}, fmt.Errorf("encode the request: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	audio, err := c.call(ctx, key, http.MethodPost, "/v1/text-to-speech/"+url.PathEscape(r.VoiceID)+"?output_format="+OutputFormat,
+	audio, header, err := c.exchange(ctx, key, http.MethodPost, "/v1/text-to-speech/"+url.PathEscape(r.VoiceID)+"?output_format="+OutputFormat,
 		jsonType, body, MaxAudioBytes)
 	if errors.Is(err, errTooLarge) {
-		return nil, ErrAudio
+		return Speech{}, ErrAudio
 	}
 	if err != nil {
-		return nil, err
+		return Speech{}, err
 	}
 	// The reference does not name the response's content type, so the bytes decide.
 	if !isMP3(audio) {
-		return nil, ErrAudio
+		return Speech{}, ErrAudio
 	}
-	return audio, nil
+	named := func(name string) string {
+		id := header.Get(name)
+		if !generationID.MatchString(id) || leaks(id, key.Reveal()) {
+			return ""
+		}
+		return id
+	}
+	return Speech{Audio: audio, HistoryItemID: named("history-item-id"), RequestID: named("request-id")}, nil
 }
 
 func isMP3(b []byte) bool {
@@ -253,9 +271,14 @@ var errTooLarge = errors.New("ElevenLabs answered with too much data")
 const jsonType = "application/json"
 
 func (c *Client) call(ctx context.Context, key Key, method, path, contentType string, body []byte, limit int64) ([]byte, error) {
+	b, _, err := c.exchange(ctx, key, method, path, contentType, body, limit)
+	return b, err
+}
+
+func (c *Client) exchange(ctx context.Context, key Key, method, path, contentType string, body []byte, limit int64) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
-		return nil, errors.New("build the ElevenLabs request")
+		return nil, nil, errors.New("build the ElevenLabs request")
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -263,25 +286,25 @@ func (c *Client) call(ctx context.Context, key Key, method, path, contentType st
 	req.Header.Set("xi-api-key", key.Reveal())
 	resp, err := c.http.Do(req) //nolint:gosec // the base URL is the operator's own configuration
 	if err != nil {
-		return nil, transportError(ctx, err)
+		return nil, nil, transportError(ctx, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBytes))
 		said := message(b, key.Reveal())
 		if resp.StatusCode == http.StatusUnauthorized {
-			return nil, because(ErrKey, said)
+			return nil, nil, because(ErrKey, said)
 		}
-		return nil, &StatusError{Status: resp.StatusCode, Message: said}
+		return nil, nil, &StatusError{Status: resp.StatusCode, Message: said}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return nil, transportError(ctx, err)
+		return nil, nil, transportError(ctx, err)
 	}
 	if int64(len(b)) > limit {
-		return nil, errTooLarge
+		return nil, nil, errTooLarge
 	}
-	return b, nil
+	return b, resp.Header, nil
 }
 
 // because adds ElevenLabs' own reason: a key that only lacks a permission is

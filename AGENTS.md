@@ -29,4 +29,5 @@ A Go client for text to speech, voices, voice design, models and Studio projects
   (seen 2026-11-30); it is then left out, and whether ElevenLabs keeps it is unverified (`ErrDescription`). It also says only a voice the account made can be edited.
 - ElevenLabs refuses a wrong key and one missing a permission with the same 401; `ErrKey` carries its message. An account without Studio
   API access answers 403 (`ErrStudio`).
+- **`history-item-id` and `request-id` have only met the fake**: the documentation names no response header of a generation.
 - The response content type of a generation is undocumented, so `Generate` checks for an MP3's first bytes.
