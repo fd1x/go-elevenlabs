@@ -7,9 +7,11 @@ Go client for the parts of the [ElevenLabs API](https://elevenlabs.io/docs/api-r
 | --- | --- |
 | `Generate` | `text_to_speech` |
 | `Voices` | `voices_read` |
+| `Subscription` | `user_read` (matched by name, not confirmed) |
 | `Models` | `models_read` |
 | `DesignVoice` | `voice_generation` (matched by name, not confirmed) |
-| `SaveVoice` | `voices_write` (matched by name, not confirmed) |
+| `SaveVoice`, `SetVoiceSettings`, `SetVoiceLabel`, `DeleteVoice` | `voices_write` (matched by name, not confirmed); setting also reads, so `voices_read` too |
+| `Sample` | `voices_read`; the sample itself is fetched without the key |
 | `StudioProjects`, `Chapters`, `Chapter` | `projects_read`, and Studio API access, which ElevenLabs opens on request |
 | `CreateStudioProject`, `CreateChapter`, `UpdateChapter` | `projects_write`, and Studio API access |
 
