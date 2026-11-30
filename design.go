@@ -1,11 +1,14 @@
 package elevenlabs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -37,6 +40,14 @@ type DesignRequest struct {
 	// Text is what the previews say; empty lets ElevenLabs write it.
 	Text    string
 	ModelID string
+	// OutputFormat is one of MP3Formats; empty asks for OutputFormat.
+	OutputFormat string
+}
+
+// MP3Formats are the formats a design's previews can have, best first.
+// ElevenLabs refuses mp3_44100_192 below its Creator plan.
+func MP3Formats() []string {
+	return []string{"mp3_44100_192", "mp3_44100_128", "mp3_44100_96", "mp3_44100_64", "mp3_44100_32", "mp3_24000_48", "mp3_22050_32"}
 }
 
 // Validate checks what ElevenLabs would refuse.
@@ -50,6 +61,9 @@ func (r DesignRequest) Validate() error {
 	if r.ModelID != DesignModelV2 && r.ModelID != DesignModelV3 {
 		return fmt.Errorf("the model must be %s or %s", DesignModelV2, DesignModelV3)
 	}
+	if r.OutputFormat != "" && !slices.Contains(MP3Formats(), r.OutputFormat) {
+		return fmt.Errorf("the output format must be one of %s", strings.Join(MP3Formats(), ", "))
+	}
 	return nil
 }
 
@@ -60,6 +74,8 @@ type Preview struct {
 	// Audio is an MP3.
 	Audio   []byte
 	Seconds float64
+	// Language is what ElevenLabs takes it to speak; it may be empty.
+	Language string
 }
 
 // Design is what DesignVoice answers.
@@ -85,7 +101,7 @@ func (c *Client) DesignVoice(ctx context.Context, key Key, r DesignRequest) (Des
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	b, err := c.call(ctx, key, http.MethodPost, "/v1/text-to-voice/design?output_format="+OutputFormat, jsonType, body, maxDesignBytes)
+	b, err := c.call(ctx, key, http.MethodPost, "/v1/text-to-voice/design?output_format="+cmp.Or(r.OutputFormat, OutputFormat), jsonType, body, maxDesignBytes)
 	if errors.Is(err, errTooLarge) {
 		return Design{}, ErrAudio
 	}
@@ -98,6 +114,8 @@ func (c *Client) DesignVoice(ctx context.Context, key Key, r DesignRequest) (Des
 			ID      string  `json:"generated_voice_id"`
 			Audio   []byte  `json:"audio_base_64"`
 			Seconds float64 `json:"duration_secs"`
+			// Null when ElevenLabs does not say.
+			Language string `json:"language"`
 		} `json:"previews"`
 	}
 	if json.Unmarshal(b, &answer) != nil || len(answer.Previews) == 0 {
@@ -111,17 +129,26 @@ func (c *Client) DesignVoice(ctx context.Context, key Key, r DesignRequest) (Des
 		if !isMP3(p.Audio) {
 			return Design{}, ErrAudio
 		}
-		out.Previews = append(out.Previews, Preview{ID: p.ID, Audio: p.Audio, Seconds: p.Seconds})
+		out.Previews = append(out.Previews, Preview{ID: p.ID, Audio: p.Audio, Seconds: p.Seconds, Language: p.Language})
 	}
 	return out, nil
 }
 
+// NewVoice is a preview to put on the account.
+type NewVoice struct {
+	// Preview is its ID.
+	Preview     string            `json:"generated_voice_id"`
+	Name        string            `json:"voice_name"`
+	Description string            `json:"voice_description"`
+	Labels      map[string]string `json:"labels,omitempty"`
+}
+
 // SaveVoice puts a preview on the account and returns the new voice's ID.
-func (c *Client) SaveVoice(ctx context.Context, key Key, preview, name, description string) (string, error) {
-	if !ValidVoiceID(preview) {
+func (c *Client) SaveVoice(ctx context.Context, key Key, v NewVoice) (string, error) {
+	if !ValidVoiceID(v.Preview) {
 		return "", errors.New("invalid preview ID")
 	}
-	body, err := json.Marshal(map[string]string{"voice_name": name, "voice_description": description, "generated_voice_id": preview})
+	body, err := json.Marshal(v)
 	if err != nil {
 		return "", fmt.Errorf("encode the request: %w", err)
 	}
@@ -134,9 +161,9 @@ func (c *Client) SaveVoice(ctx context.Context, key Key, preview, name, descript
 	if err != nil {
 		return "", err
 	}
-	var v Voice
-	if json.Unmarshal(b, &v) != nil || !ValidVoiceID(v.ID) {
+	var made Voice
+	if json.Unmarshal(b, &made) != nil || !ValidVoiceID(made.ID) {
 		return "", errShape
 	}
-	return v.ID, nil
+	return made.ID, nil
 }

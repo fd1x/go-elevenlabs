@@ -34,9 +34,15 @@ func TestAVoiceIsDesignedAndSaved(t *testing.T) {
 	assert.Equal(t, r.Text, fake.Designs()[1]["text"])
 	assert.Equal(t, false, fake.Designs()[1]["auto_generate_text"])
 
-	id, err := c.SaveVoice(t.Context(), key, d.Previews[1].ID, "Mitzi", design.Description)
+	r.OutputFormat = "mp3_44100_192"
+	_, err = c.DesignVoice(t.Context(), key, r)
 	require.NoError(t, err)
-	assert.Equal(t, []elevenlabstest.SavedVoice{{ID: id, Name: "Mitzi", Description: design.Description, Preview: d.Previews[1].ID}}, fake.Saved())
+	assert.Equal(t, []string{elevenlabs.OutputFormat, elevenlabs.OutputFormat, "mp3_44100_192"}, fake.DesignFormats())
+	assert.Equal(t, "en", d.Previews[0].Language)
+
+	id, err := c.SaveVoice(t.Context(), key, elevenlabs.NewVoice{Preview: d.Previews[1].ID, Name: "Mitzi", Description: design.Description, Labels: map[string]string{"language": "en"}})
+	require.NoError(t, err)
+	assert.Equal(t, []elevenlabstest.SavedVoice{{ID: id, Name: "Mitzi", Description: design.Description, Preview: d.Previews[1].ID, Labels: map[string]string{"language": "en"}}}, fake.Saved())
 }
 
 func TestABadDesignIsRefusedWithoutCalling(t *testing.T) {
@@ -47,6 +53,7 @@ func TestABadDesignIsRefusedWithoutCalling(t *testing.T) {
 		"long":       func(r *elevenlabs.DesignRequest) { r.Description = strings.Repeat("é", 1001) },
 		"short text": func(r *elevenlabs.DesignRequest) { r.Text = strings.Repeat("a", 99) },
 		"long text":  func(r *elevenlabs.DesignRequest) { r.Text = strings.Repeat("a", 1001) },
+		"format":     func(r *elevenlabs.DesignRequest) { r.OutputFormat = "pcm_44100" },
 		"model":      func(r *elevenlabs.DesignRequest) { r.ModelID = "eleven_v4" },
 	} {
 		r := design
@@ -54,7 +61,7 @@ func TestABadDesignIsRefusedWithoutCalling(t *testing.T) {
 		_, err := c.DesignVoice(t.Context(), key, r)
 		require.Error(t, err, name)
 	}
-	_, err := c.SaveVoice(t.Context(), key, "../x", "Mitzi", design.Description)
+	_, err := c.SaveVoice(t.Context(), key, elevenlabs.NewVoice{Preview: "../x", Name: "Mitzi", Description: design.Description})
 	require.Error(t, err)
 	assert.Empty(t, fake.Designs())
 }
@@ -75,7 +82,7 @@ func TestDesignAnswersAreChecked(t *testing.T) {
 	}
 	_, err := newClient(t, answer(preview("p1", []byte("<html>"))), time.Second).DesignVoice(t.Context(), key, design)
 	require.ErrorIs(t, err, elevenlabs.ErrAudio)
-	_, err = newClient(t, answer(map[string]any{"voice_id": ""}), time.Second).SaveVoice(t.Context(), key, "p1", "Mitzi", design.Description)
+	_, err = newClient(t, answer(map[string]any{"voice_id": ""}), time.Second).SaveVoice(t.Context(), key, elevenlabs.NewVoice{Preview: "p1", Name: "Mitzi"})
 	require.ErrorAs(t, err, &status)
 
 	_, err = newClient(t, &elevenlabstest.Fake{NoVoiceDesign: true}, time.Second).DesignVoice(t.Context(), key, design)
@@ -89,7 +96,7 @@ func TestASaveThatTimesOutSaysItMayHaveHappened(t *testing.T) {
 		<-r.Context().Done()
 	})
 	c := newClient(t, slow, 50*time.Millisecond)
-	_, err := c.SaveVoice(t.Context(), key, "p1", "Mitzi", design.Description)
+	_, err := c.SaveVoice(t.Context(), key, elevenlabs.NewVoice{Preview: "p1", Name: "Mitzi"})
 	require.ErrorIs(t, err, elevenlabs.ErrVoiceTimeout)
 	_, err = c.DesignVoice(t.Context(), key, design)
 	require.ErrorIs(t, err, elevenlabs.ErrTimeout)

@@ -110,6 +110,11 @@ type Voice struct {
 	ID       string `json:"voice_id"`
 	Name     string `json:"name"`
 	Category string `json:"category,omitempty"`
+	// Description and Labels are the voice's own.
+	Description string            `json:"description,omitempty"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	// PreviewURL is a sample of the voice, whose playing costs nothing.
+	PreviewURL string `json:"preview_url,omitempty"`
 }
 
 // Model is one model that speaks.

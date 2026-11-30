@@ -1,0 +1,78 @@
+package elevenlabs_test
+
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fd1x/go-elevenlabs"
+	"github.com/fd1x/go-elevenlabs/elevenlabstest"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestALabelIsSetAndTheRestOfTheVoiceIsKept(t *testing.T) {
+	fake := &elevenlabstest.Fake{}
+	c := newClient(t, fake, time.Second)
+	before := elevenlabstest.FakeVoice{ID: "mine", Name: "Sam", Category: "generated", Description: "A ghost", Labels: map[string]string{"accent": "Irish"}}
+	var v *elevenlabstest.FakeVoice
+	fake.Voices(func(all *[]*elevenlabstest.FakeVoice) {
+		mine := before
+		v = &mine
+		*all = append(*all, v)
+	})
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", "hidden"))
+	after := before
+	after.Labels = map[string]string{"accent": "Irish", "soundoff": "hidden"}
+	assert.Equal(t, after, *v)
+	voices, err := c.Voices(t.Context(), key)
+	require.NoError(t, err)
+	assert.Contains(t, voices, elevenlabs.Voice{ID: "mine", Name: "Sam", Category: "generated", Description: "A ghost", Labels: after.Labels})
+
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", ""))
+	assert.Equal(t, before, *v)
+
+	fake.DropLabels = true
+	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", "hidden"), elevenlabs.ErrLabel)
+	for _, id := range []string{"voiceA", "nope", "../x"} {
+		require.Error(t, c.SetVoiceLabel(t.Context(), key, id, "soundoff", "hidden"), id)
+	}
+}
+
+func TestAVoiceIsDeleted(t *testing.T) {
+	c := newClient(t, &elevenlabstest.Fake{}, time.Second)
+	require.NoError(t, c.DeleteVoice(t.Context(), key, "voiceB"))
+	voices, err := c.Voices(t.Context(), key)
+	require.NoError(t, err)
+	assert.Equal(t, []elevenlabs.Voice{{ID: "voiceA", Name: "Anna", Category: "premade"}}, voices)
+	for _, id := range []string{"voiceA", "voiceB", "../x"} {
+		require.Error(t, c.DeleteVoice(t.Context(), key, id), id)
+	}
+}
+
+func TestASlowChangeSaysTheVoiceMayHaveChanged(t *testing.T) {
+	slow := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	})
+	c := newClient(t, slow, 50*time.Millisecond)
+	require.ErrorIs(t, c.DeleteVoice(t.Context(), key, "voiceB"), elevenlabs.ErrChangeTimeout)
+	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "voiceB", "soundoff", "hidden"), elevenlabs.ErrChangeTimeout)
+}
+
+func TestADescriptionTooLongToSendBackIsLeftOut(t *testing.T) {
+	fake := &elevenlabstest.Fake{KeepOmitted: true}
+	c := newClient(t, fake, time.Second)
+	v := &elevenlabstest.FakeVoice{ID: "mine", Name: "Sam", Description: strings.Repeat("é", 501)}
+	fake.Voices(func(all *[]*elevenlabstest.FakeVoice) { *all = append(*all, v) })
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", "hidden"))
+	assert.Equal(t, strings.Repeat("é", 501), v.Description)
+
+	fake.KeepOmitted = false
+	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", ""), elevenlabs.ErrDescription)
+	v.Description = strings.Repeat("é", 500)
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", "hidden"))
+	assert.Equal(t, strings.Repeat("é", 500), v.Description)
+}

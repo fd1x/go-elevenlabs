@@ -31,6 +31,14 @@ type Fake struct {
 	NoStudio bool
 	// NoVoiceDesign refuses designs, as for a key without the permission.
 	NoVoiceDesign bool
+	// NoSubscription refuses the plan, as for a key without the permission.
+	NoSubscription bool
+	// KeepOmitted keeps a description that an edit leaves out.
+	KeepOmitted bool
+	// DropLabels accepts an edit of a voice but keeps its labels as they were.
+	DropLabels bool
+	// DropSettings accepts an edit of a voice's settings but keeps them as they were.
+	DropSettings bool
 	// Rewrite, when set, changes the text of every block it is sent.
 	Rewrite func(string) string
 
@@ -40,7 +48,10 @@ type Fake struct {
 	lastID   int
 	writes   int
 	designs  []map[string]any
+	formats  []string
+	settings map[string]map[string]any
 	saved    []SavedVoice
+	voices   []*FakeVoice
 }
 
 // Calls returns the generations asked for, in order.
@@ -52,6 +63,15 @@ func (f *Fake) Calls() []Call {
 
 // ServeHTTP implements http.Handler.
 func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// A sample needs no key, and must not be sent one.
+	if strings.HasPrefix(r.URL.Path, "/samples/") {
+		if r.Header.Get("xi-api-key") != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write(MP3(1))
+		return
+	}
 	key := r.Header.Get("xi-api-key")
 	if key == "" || (f.Key != "" && key != f.Key) {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -60,12 +80,19 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/v2/voices":
-		// Two pages, the second repeating a voice.
-		if r.URL.Query().Get("next_page_token") == "" {
-			_, _ = io.WriteString(w, `{"voices":[{"voice_id":"voiceA","name":"Anna","category":"premade"}],"has_more":true,"total_count":2,"next_page_token":"p2"}`)
+		f.listVoices(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/user/subscription":
+		if f.NoSubscription {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"detail":{"status":"missing_permissions","message":"The API key you used is missing the permission user_read to execute this operation."}}`)
 			return
 		}
-		_, _ = io.WriteString(w, `{"voices":[{"voice_id":"voiceA","name":"Anna"},{"voice_id":"voiceB","name":"Ben & Co"}],"has_more":false,"total_count":2,"next_page_token":null}`)
+		answer(w, map[string]any{"tier": "creator", "character_count": 12345, "character_limit": 100000,
+			"next_character_count_reset_unix": time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC).Unix(), "max_credit_limit_extension": "unlimited"})
+	case strings.HasPrefix(r.URL.Path, "/v1/voices/") && strings.Contains(r.URL.Path, "/settings"):
+		f.voiceSettings(w, r)
+	case strings.HasPrefix(r.URL.Path, "/v1/voices/"):
+		f.voice(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
 		_, _ = io.WriteString(w, `[{"model_id":"eleven_v4","name":"Eleven v4","can_do_text_to_speech":true,"can_use_style":false,"can_use_speaker_boost":false},{"model_id":"eleven_multilingual_v2","name":"Multilingual v2","can_do_text_to_speech":true,"can_use_style":true,"can_use_speaker_boost":true},{"model_id":"eleven_sts","name":"Speech to speech","can_do_text_to_speech":false}]`)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/text-to-speech/"):
