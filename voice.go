@@ -87,21 +87,29 @@ func (c *Client) SetVoiceLabel(ctx context.Context, key Key, id, label, value st
 // edit waits until no other change to the voice is under way, and keeps others
 // waiting until done is called.
 func (c *Client) edit(ctx context.Context, id string) (done func(), err error) {
-	c.mu.Lock()
-	if c.editing == nil {
-		c.editing = map[string]chan struct{}{}
-	}
-	slot, ok := c.editing[id]
-	if !ok {
-		slot = make(chan struct{}, 1)
-		c.editing[id] = slot
-	}
-	c.mu.Unlock()
-	select {
-	case slot <- struct{}{}:
-		return func() { <-slot }, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	for {
+		c.mu.Lock()
+		over, busy := c.editing[id]
+		if !busy {
+			if c.editing == nil {
+				c.editing = map[string]chan struct{}{}
+			}
+			mine := make(chan struct{})
+			c.editing[id] = mine
+			c.mu.Unlock()
+			return func() {
+				c.mu.Lock()
+				defer c.mu.Unlock()
+				delete(c.editing, id)
+				close(mine)
+			}, nil
+		}
+		c.mu.Unlock()
+		select {
+		case <-over:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 }
 

@@ -133,8 +133,8 @@ type Client struct {
 	timeout time.Duration
 	http    *http.Client
 
-	// editing has a slot per voice, so that two changes to one do not each send
-	// back what they read.
+	// editing has the voices being changed, so that two changes to one do not
+	// each send back what they read. A channel closes when its change is over.
 	mu      sync.Mutex
 	editing map[string]chan struct{}
 }
