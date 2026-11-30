@@ -23,7 +23,7 @@ if err != nil {
     return err
 }
 client := elevenlabs.New("https://api.elevenlabs.io", 2*time.Minute)
-mp3, err := client.Generate(ctx, key, elevenlabs.Request{
+speech, err := client.Generate(ctx, key, elevenlabs.Request{
     VoiceID: voice, ModelID: "eleven_multilingual_v2", Text: "Good morning!",
 })
 ```

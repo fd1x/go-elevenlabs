@@ -128,6 +128,8 @@ func (f *Fake) generate(w http.ResponseWriter, r *http.Request, key string) {
 		return
 	}
 	w.Header().Set("Content-Type", "audio/mpeg")
+	w.Header().Set("history-item-id", fmt.Sprintf("history-%06d", n))
+	w.Header().Set("request-id", fmt.Sprintf("request-%06d", n))
 	_, _ = w.Write(MP3(n))
 }
 

@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,16 +35,28 @@ func TestGenerateSendsTheDocumentedRequest(t *testing.T) {
 	r := request
 	r.Settings = &elevenlabs.VoiceSettings{Stability: &half}
 
-	audio, err := c.Generate(t.Context(), key, r)
+	speech, err := c.Generate(t.Context(), key, r)
 
 	require.NoError(t, err)
-	assert.Equal(t, elevenlabstest.MP3(1), audio)
+	assert.Equal(t, elevenlabs.Speech{Audio: elevenlabstest.MP3(1), HistoryItemID: "history-000001", RequestID: "request-000001"}, speech)
 	require.Len(t, fake.Calls(), 1)
 	call := fake.Calls()[0]
 	assert.Equal(t, "/v1/text-to-speech/voiceA", call.Path)
 	assert.Equal(t, "output_format=mp3_44100_128", call.Query)
 	assert.Equal(t, map[string]any{"text": "Mjam <3", "model_id": "eleven_multilingual_v2", "seed": 7.0,
 		"voice_settings": map[string]any{"stability": 0.5}}, call.Body)
+}
+
+func TestAnIDThatIsNoneIsLeftOut(t *testing.T) {
+	for _, id := range []string{"", "../x", "a b", strings.Repeat("a", 65), key.Reveal()} {
+		speech, err := newClient(t, &elevenlabstest.Fake{Respond: func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("history-item-id", id)
+			w.Header().Set("request-id", id)
+			_, _ = w.Write(elevenlabstest.MP3(1))
+		}}, time.Second).Generate(t.Context(), key, request)
+		require.NoError(t, err, id)
+		assert.Equal(t, elevenlabs.Speech{Audio: elevenlabstest.MP3(1)}, speech, id)
+	}
 }
 
 func TestGenerateRefusesABadVoiceWithoutCalling(t *testing.T) {
