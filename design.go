@@ -44,7 +44,7 @@ type DesignRequest struct {
 	OutputFormat string
 }
 
-// MP3Formats are the formats a design's previews can have, best first.
+// MP3Formats are the formats a generation and a design's previews can have, best first.
 // ElevenLabs refuses mp3_44100_192 below its Creator plan.
 func MP3Formats() []string {
 	return []string{"mp3_44100_192", "mp3_44100_128", "mp3_44100_96", "mp3_44100_64", "mp3_44100_32", "mp3_24000_48", "mp3_22050_32"}
@@ -61,7 +61,11 @@ func (r DesignRequest) Validate() error {
 	if r.ModelID != DesignModelV2 && r.ModelID != DesignModelV3 {
 		return fmt.Errorf("the model must be %s or %s", DesignModelV2, DesignModelV3)
 	}
-	if r.OutputFormat != "" && !slices.Contains(MP3Formats(), r.OutputFormat) {
+	return validateFormat(r.OutputFormat)
+}
+
+func validateFormat(format string) error {
+	if format != "" && !slices.Contains(MP3Formats(), format) {
 		return fmt.Errorf("the output format must be one of %s", strings.Join(MP3Formats(), ", "))
 	}
 	return nil

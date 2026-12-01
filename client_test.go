@@ -47,6 +47,24 @@ func TestGenerateSendsTheDocumentedRequest(t *testing.T) {
 		"voice_settings": map[string]any{"stability": 0.5}}, call.Body)
 }
 
+func TestGenerateAsksForTheFormat(t *testing.T) {
+	fake := &elevenlabstest.Fake{Key: key.Reveal()}
+	c := newClient(t, fake, time.Second)
+	r := request
+	for _, r.OutputFormat = range elevenlabs.MP3Formats() {
+		_, err := c.Generate(t.Context(), key, r)
+		require.NoError(t, err)
+		calls := fake.Calls()
+		assert.Equal(t, "output_format="+r.OutputFormat, calls[len(calls)-1].Query)
+	}
+	sent := len(fake.Calls())
+	for _, r.OutputFormat = range []string{"pcm_44100", "mp3_44100_192&x=y"} {
+		_, err := c.Generate(t.Context(), key, r)
+		require.Error(t, err)
+	}
+	assert.Len(t, fake.Calls(), sent, "a bad format is not sent")
+}
+
 func TestAnIDThatIsNoneIsLeftOut(t *testing.T) {
 	for _, id := range []string{"", "../x", "a b", strings.Repeat("a", 65), key.Reveal()} {
 		speech, err := newClient(t, &elevenlabstest.Fake{Respond: func(w http.ResponseWriter, _ *http.Request) {
