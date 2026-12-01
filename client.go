@@ -23,6 +23,9 @@ import (
 	"time"
 )
 
+// BaseURL is ElevenLabs' own, for New.
+const BaseURL = "https://api.elevenlabs.io"
+
 // OutputFormat is asked for where a request names none, and ElevenLabs' default.
 const OutputFormat = "mp3_44100_128"
 
@@ -153,7 +156,7 @@ type Client struct {
 	editing map[string]chan struct{}
 }
 
-// New returns a client for base; generations take at most timeout.
+// New returns a client for base, usually BaseURL; generations take at most timeout.
 func New(base string, timeout time.Duration) *Client {
 	return &Client{base: strings.TrimRight(base, "/"), timeout: timeout, http: &http.Client{
 		// net/http forwards xi-api-key to wherever a redirect points.

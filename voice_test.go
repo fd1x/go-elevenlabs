@@ -25,21 +25,21 @@ func TestALabelIsSetAndTheRestOfTheVoiceIsKept(t *testing.T) {
 		v = &mine
 		*all = append(*all, v)
 	})
-	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", "hidden"))
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "app", "hidden"))
 	after := before
-	after.Labels = map[string]string{"accent": "Irish", "soundoff": "hidden"}
+	after.Labels = map[string]string{"accent": "Irish", "app": "hidden"}
 	assert.Equal(t, after, *v)
 	voices, err := c.Voices(t.Context(), key)
 	require.NoError(t, err)
 	assert.Contains(t, voices, elevenlabs.Voice{ID: "mine", Name: "Sam", Category: "generated", Description: "A ghost", Labels: after.Labels})
 
-	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", ""))
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "app", ""))
 	assert.Equal(t, before, *v)
 
 	fake.DropLabels = true
-	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", "hidden"), elevenlabs.ErrLabel)
+	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "mine", "app", "hidden"), elevenlabs.ErrLabel)
 	for _, id := range []string{"voiceA", "nope", "../x"} {
-		require.Error(t, c.SetVoiceLabel(t.Context(), key, id, "soundoff", "hidden"), id)
+		require.Error(t, c.SetVoiceLabel(t.Context(), key, id, "app", "hidden"), id)
 	}
 }
 
@@ -103,7 +103,7 @@ func TestASlowChangeSaysTheVoiceMayHaveChanged(t *testing.T) {
 	})
 	c := newClient(t, slow, 50*time.Millisecond)
 	require.ErrorIs(t, c.DeleteVoice(t.Context(), key, "voiceB"), elevenlabs.ErrChangeTimeout)
-	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "voiceB", "soundoff", "hidden"), elevenlabs.ErrChangeTimeout)
+	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "voiceB", "app", "hidden"), elevenlabs.ErrChangeTimeout)
 }
 
 func TestADescriptionTooLongToSendBackIsLeftOut(t *testing.T) {
@@ -111,12 +111,12 @@ func TestADescriptionTooLongToSendBackIsLeftOut(t *testing.T) {
 	c := newClient(t, fake, time.Second)
 	v := &elevenlabstest.FakeVoice{ID: "mine", Name: "Sam", Description: strings.Repeat("é", 501)}
 	fake.Voices(func(all *[]*elevenlabstest.FakeVoice) { *all = append(*all, v) })
-	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", "hidden"))
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "app", "hidden"))
 	assert.Equal(t, strings.Repeat("é", 501), v.Description)
 
 	fake.KeepOmitted = false
-	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", ""), elevenlabs.ErrDescription)
+	require.ErrorIs(t, c.SetVoiceLabel(t.Context(), key, "mine", "app", ""), elevenlabs.ErrDescription)
 	v.Description = strings.Repeat("é", 500)
-	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "soundoff", "hidden"))
+	require.NoError(t, c.SetVoiceLabel(t.Context(), key, "mine", "app", "hidden"))
 	assert.Equal(t, strings.Repeat("é", 500), v.Description)
 }

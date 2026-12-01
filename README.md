@@ -1,7 +1,36 @@
 # go-elevenlabs
 
-Go client for the parts of the [ElevenLabs API](https://elevenlabs.io/docs/api-reference/introduction) that
-[`soundoff`](https://github.com/fd1x/soundoff) uses. It only needs the standard library.
+Go client for parts of the [ElevenLabs API](https://elevenlabs.io/docs/api-reference/introduction): text to speech, voices,
+voice design and Studio. It only needs the standard library.
+
+This is not an official ElevenLabs library, and ElevenLabs does not endorse it.
+
+## Install
+
+Needs Go 1.27 or later.
+
+```shell
+go get github.com/fd1x/go-elevenlabs
+```
+
+## Usage
+
+```go
+key, err := elevenlabs.ParseKey(os.Getenv("ELEVENLABS_API_KEY"))
+if err != nil {
+    return err
+}
+client := elevenlabs.New(elevenlabs.BaseURL, 2*time.Minute)
+speech, err := client.Generate(ctx, key, elevenlabs.Request{
+    VoiceID: "a voice's ID", ModelID: "eleven_multilingual_v2", Text: "Good morning!",
+})
+if err != nil {
+    return err
+}
+return os.WriteFile("morning.mp3", speech.Audio, 0o600)
+```
+
+The [package documentation](https://pkg.go.dev/github.com/fd1x/go-elevenlabs) has every call and type.
 
 | Call | Key permission |
 | --- | --- |
@@ -15,25 +44,36 @@ Go client for the parts of the [ElevenLabs API](https://elevenlabs.io/docs/api-r
 | `StudioProjects`, `Chapters`, `Chapter` | `projects_read`, and Studio API access, which ElevenLabs opens on request |
 | `CreateStudioProject`, `CreateChapter`, `UpdateChapter` | `projects_write`, and Studio API access |
 
-## Usage
+### Keys
 
-```go
-key, err := elevenlabs.ParseKey(os.Getenv("ELEVENLABS_API_KEY"))
-if err != nil {
-    return err
-}
-client := elevenlabs.New("https://api.elevenlabs.io", 2*time.Minute)
-speech, err := client.Generate(ctx, key, elevenlabs.Request{
-    VoiceID: voice, ModelID: "eleven_multilingual_v2", Text: "Good morning!",
-})
-```
+A `Key` prints, logs and encodes as `[redacted]`; `Sanitized` gives `sk_1...Zq9x` for showing. It is passed to each call, and
+the client neither keeps it nor reads it from the environment.
 
-A `Key` prints, logs and encodes as `[redacted]`; `Sanitized` gives `sk_1...Zq9x` for showing.
+### Errors
+
+Compare with `errors.Is` and `errors.As`: `ErrKey` for a refused key, `ErrTimeout`, `ErrUnreachable`, `ErrAudio`, and `*StatusError`
+for any other refusal. **A generation is never retried**, since one that failed here may still have been charged.
 
 ## Testing
 
-`elevenlabstest.Fake` is an `http.Handler` that answers like ElevenLabs and spends nothing.
+`elevenlabstest.Fake` is an `http.Handler` that answers like ElevenLabs and spends nothing:
+
+```go
+server := httptest.NewServer(&elevenlabstest.Fake{})
+defer server.Close()
+client := elevenlabs.New(server.URL, time.Minute)
+```
+
+## Stability
+
+Versions follow [semantic versioning](https://semver.org). Before `v1.0.0`, a minor version may change the API. Some calls have only met
+the fake; [AGENTS.md](AGENTS.md#known-problems) lists them.
+
+## Contributing
+
+See the [contributing guidelines](https://github.com/fd1x/.github/blob/main/CONTRIBUTING.md). Report a vulnerability as
+[SECURITY.md](SECURITY.md) says. `go test ./...` needs no API key and never calls ElevenLabs.
 
 ## License
 
-Apache 2.0 — see [LICENSE](LICENSE).
+Apache 2.0 — see [LICENSE](LICENSE). ElevenLabs is a trademark of its owner.
