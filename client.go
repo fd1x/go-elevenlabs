@@ -8,6 +8,7 @@ package elevenlabs
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,7 +23,7 @@ import (
 	"time"
 )
 
-// OutputFormat is what Generate asks for, and ElevenLabs' default.
+// OutputFormat is asked for where a request names none, and ElevenLabs' default.
 const OutputFormat = "mp3_44100_128"
 
 const (
@@ -106,6 +107,8 @@ type Request struct {
 	Text     string
 	Settings *VoiceSettings
 	Seed     uint32
+	// OutputFormat is one of MP3Formats; empty asks for OutputFormat.
+	OutputFormat string
 }
 
 // Speech is what a generation made.
@@ -168,6 +171,9 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, erro
 			return Speech{}, err
 		}
 	}
+	if err := validateFormat(r.OutputFormat); err != nil {
+		return Speech{}, err
+	}
 	body, err := json.Marshal(struct {
 		Text     string         `json:"text"`
 		ModelID  string         `json:"model_id"`
@@ -179,7 +185,7 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	audio, header, err := c.exchange(ctx, key, http.MethodPost, "/v1/text-to-speech/"+url.PathEscape(r.VoiceID)+"?output_format="+OutputFormat,
+	audio, header, err := c.exchange(ctx, key, http.MethodPost, "/v1/text-to-speech/"+url.PathEscape(r.VoiceID)+"?output_format="+cmp.Or(r.OutputFormat, OutputFormat),
 		jsonType, body, MaxAudioBytes)
 	if errors.Is(err, errTooLarge) {
 		return Speech{}, ErrAudio
