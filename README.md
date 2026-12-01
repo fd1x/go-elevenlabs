@@ -51,8 +51,22 @@ the client neither keeps it nor reads it from the environment.
 
 ### Errors
 
-Compare with `errors.Is` and `errors.As`: `ErrKey` for a refused key, `ErrTimeout`, `ErrUnreachable`, `ErrAudio`, and `*StatusError`
-for any other refusal. **A generation is never retried**, since one that failed here may still have been charged.
+Compare with `errors.Is`, and with `errors.As` for `*StatusError`, a refusal that has no error of its own.
+
+| Call | Errors |
+| --- | --- |
+| Any, unless it has its own below | `ErrKey`, `ErrTimeout`, `ErrUnreachable`, `*StatusError` |
+| `ParseKey` | `ErrKeyShape` |
+| `Generate` | `ErrAudio` |
+| `Sample` | `ErrAudio`, `ErrNoSample`, `ErrSampleTimeout` |
+| `SaveVoice` | `ErrVoiceTimeout` |
+| `SetVoiceLabel` | `ErrLabel`, `ErrDescription`, `ErrChangeTimeout` |
+| `SetVoiceSettings` | `ErrSettings`, `ErrChangeTimeout` |
+| `DeleteVoice` | `ErrChangeTimeout` |
+| Studio | `ErrStudio`, also in place of `ErrKey`; `ErrStudioTimeout` where it may have changed something |
+
+A timeout with a name of its own means that the change may have gone through, except for `ErrSampleTimeout`. Arguments that cannot be
+valid are refused before anything is sent. **A generation is never retried**, since one that failed here may still have been charged.
 
 ## Testing
 
