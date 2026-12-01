@@ -7,7 +7,7 @@ This is not an official ElevenLabs library, and ElevenLabs does not endorse it.
 
 ## Install
 
-Needs Go 1.27 or later.
+Needs Go 1.27.4 or later, whose predecessors have known vulnerabilities in `net/http` and TLS.
 
 ```shell
 go get github.com/fd1x/go-elevenlabs
@@ -72,7 +72,7 @@ the fake; [AGENTS.md](AGENTS.md#known-problems) lists them.
 ## Contributing
 
 See the [contributing guidelines](https://github.com/fd1x/.github/blob/main/CONTRIBUTING.md). Report a vulnerability as
-[SECURITY.md](SECURITY.md) says. `go test ./...` needs no API key and never calls ElevenLabs.
+[SECURITY.md](SECURITY.md) says. `task test` needs no API key and never calls ElevenLabs.
 
 ## License
 
