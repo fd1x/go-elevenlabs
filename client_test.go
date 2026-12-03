@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -133,6 +134,7 @@ func TestGenerateErrors(t *testing.T) {
 }
 
 func TestATimeoutIsNamed(t *testing.T) {
+	t.Cleanup(elevenlabs.SetRetryPause(time.Millisecond))
 	c := newClient(t, &elevenlabstest.Fake{Delay: time.Minute}, 50*time.Millisecond)
 	_, err := c.Generate(context.Background(), key, request)
 	require.ErrorIs(t, err, elevenlabs.ErrTimeout)
@@ -177,10 +179,72 @@ func TestGenerateRefusesSettingsOutOfRange(t *testing.T) {
 }
 
 func TestAnUnreachableServerIsAnError(t *testing.T) {
+	t.Cleanup(elevenlabs.SetRetryPause(time.Millisecond))
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()
 	_, err := elevenlabs.New(srv.URL, time.Second).Generate(t.Context(), key, request)
 	require.Error(t, err)
 	require.NotErrorIs(t, err, elevenlabs.ErrTimeout)
 	require.ErrorIs(t, err, elevenlabs.ErrUnreachable)
+}
+
+func TestGenerateRetriesOnceOnlyWhatMayPass(t *testing.T) {
+	t.Cleanup(elevenlabs.SetRetryPause(time.Millisecond))
+	for name, tc := range map[string]struct {
+		statuses []int
+		calls    int32
+		ok       bool
+	}{
+		"server error, then audio": {[]int{503, 200}, 2, true},
+		"server error twice":       {[]int{500, 502}, 2, false},
+		"refusal":                  {[]int{400}, 1, false},
+		"quota":                    {[]int{429}, 1, false},
+		"key":                      {[]int{401}, 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int32
+			c := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				n := calls.Add(1)
+				status := tc.statuses[min(int(n), len(tc.statuses))-1]
+				w.WriteHeader(status)
+				if status == http.StatusOK {
+					_, _ = io.WriteString(w, "ID3 audio")
+				}
+			}), time.Second)
+			speech, err := c.Generate(t.Context(), key, request)
+			assert.Equal(t, tc.calls, calls.Load())
+			if tc.ok {
+				require.NoError(t, err)
+				assert.Equal(t, []byte("ID3 audio"), speech.Audio)
+				return
+			}
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestGenerateRetriesATimeoutOnce(t *testing.T) {
+	t.Cleanup(elevenlabs.SetRetryPause(time.Millisecond))
+	var calls atomic.Int32
+	c := newClient(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		calls.Add(1)
+		time.Sleep(200 * time.Millisecond)
+	}), 50*time.Millisecond)
+	_, err := c.Generate(t.Context(), key, request)
+	require.ErrorIs(t, err, elevenlabs.ErrTimeout)
+	assert.Equal(t, int32(2), calls.Load())
+}
+
+func TestGenerateDoesNotRetryOnceTheCallerGaveUp(t *testing.T) {
+	t.Cleanup(elevenlabs.SetRetryPause(time.Minute))
+	var calls atomic.Int32
+	c := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err := c.Generate(ctx, key, request)
+	require.Error(t, err)
+	assert.Equal(t, int32(1), calls.Load(), "the pause outlasts the caller")
 }

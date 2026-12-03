@@ -2,8 +2,8 @@
 // the account's voices and models, designing voices, and the text of Studio
 // projects.
 //
-// A generation is never retried: one that failed here may still have been
-// charged.
+// A generation that failed for a passing reason is retried once, so a
+// failure here may have been charged twice.
 package elevenlabs
 
 import (
@@ -186,10 +186,15 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, erro
 	if err != nil {
 		return Speech{}, fmt.Errorf("encode the request: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	audio, header, err := c.exchange(ctx, key, http.MethodPost, "/v1/text-to-speech/"+url.PathEscape(r.VoiceID)+"?output_format="+cmp.Or(r.OutputFormat, OutputFormat),
-		jsonType, body, MaxAudioBytes)
+	path := "/v1/text-to-speech/" + url.PathEscape(r.VoiceID) + "?output_format=" + cmp.Or(r.OutputFormat, OutputFormat)
+	audio, header, err := c.generateOnce(ctx, key, path, body)
+	if retriable(err) && ctx.Err() == nil {
+		select {
+		case <-time.After(retryPause):
+			audio, header, err = c.generateOnce(ctx, key, path, body)
+		case <-ctx.Done():
+		}
+	}
 	if errors.Is(err, errTooLarge) {
 		return Speech{}, ErrAudio
 	}
@@ -208,6 +213,25 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, erro
 		return id
 	}
 	return Speech{Audio: audio, HistoryItemID: named("history-item-id"), RequestID: named("request-id")}, nil
+}
+
+// retryPause is the wait before a generation's one retry.
+var retryPause = time.Second
+
+func (c *Client) generateOnce(ctx context.Context, key Key, path string, body []byte) ([]byte, http.Header, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	return c.exchange(ctx, key, http.MethodPost, path, jsonType, body, MaxAudioBytes)
+}
+
+// retriable is a failure that may pass on a second try: ElevenLabs was not
+// reached, did not answer in time, or failed on its side. A refusal is final.
+func retriable(err error) bool {
+	var status *StatusError
+	if errors.As(err, &status) {
+		return status.Status >= http.StatusInternalServerError
+	}
+	return errors.Is(err, ErrUnreachable) || errors.Is(err, ErrTimeout)
 }
 
 func isMP3(b []byte) bool {
