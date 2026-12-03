@@ -11,7 +11,7 @@ A Go client for text to speech, voices, voice design, models and Studio projects
 ## Conventions
 
 - **Standard library only**, apart from testify in tests.
-- **A generation is retried once**, and only when ElevenLabs was not reached, timed out or answered 5xx; a refusal (4xx, including a 429) never is. Either try may have been charged.
+- **A generation is retried once**, and only when ElevenLabs was not reached, timed out or answered 5xx; a refusal (4xx, including a 429) or an answer cut short never is. Either try may have been charged.
 - **The key is passed to each call and never read from the environment or kept.** Errors drop any ElevenLabs message that quotes part of it.
 - **`elevenlabstest` shares no code with the client**, so the two are checked against each other.
 - Redirects are not followed, since `net/http` would forward `xi-api-key`.

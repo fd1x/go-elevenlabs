@@ -225,8 +225,12 @@ func (c *Client) generateOnce(ctx context.Context, key Key, path string, body []
 }
 
 // retriable is a failure that may pass on a second try: ElevenLabs was not
-// reached, did not answer in time, or failed on its side. A refusal is final.
+// reached, did not answer in time, or failed on its side. A refusal is final,
+// and so is an answer cut short, which was made and charged.
 func retriable(err error) bool {
+	if errors.As(err, new(answered)) {
+		return false
+	}
 	var status *StatusError
 	if errors.As(err, &status) {
 		return status.Status >= 500 && status.Status <= 599
@@ -332,7 +336,7 @@ func (c *Client) exchange(ctx context.Context, key Key, method, path, contentTyp
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return nil, nil, transportError(ctx, err)
+		return nil, nil, answered{transportError(ctx, err)}
 	}
 	if int64(len(b)) > limit {
 		return nil, nil, errTooLarge
@@ -348,6 +352,11 @@ func because(err error, said string) error {
 	}
 	return fmt.Errorf("%w: %s", err, said)
 }
+
+// answered is a failure after ElevenLabs had answered, so a generation was made.
+type answered struct{ error }
+
+func (a answered) Unwrap() error { return a.error }
 
 func transportError(ctx context.Context, err error) error {
 	var timeout interface{ Timeout() bool }

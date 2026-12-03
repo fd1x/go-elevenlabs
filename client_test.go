@@ -267,3 +267,16 @@ func TestGenerateRetriesADroppedConnectionAndSucceeds(t *testing.T) {
 	assert.Equal(t, []byte("ID3 audio"), speech.Audio)
 	assert.Equal(t, int32(2), calls.Load())
 }
+
+func TestGenerateDoesNotRetryAnAnswerCutShort(t *testing.T) {
+	t.Cleanup(elevenlabs.SetRetryPause(time.Millisecond))
+	var calls atomic.Int32
+	c := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Length", "1000")
+		_, _ = io.WriteString(w, "ID3")
+	}), time.Second)
+	_, err := c.Generate(t.Context(), key, request)
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Equal(t, int32(1), calls.Load(), "the generation was made")
+}
