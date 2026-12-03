@@ -91,6 +91,7 @@ func TestGenerateRefusesABadVoiceWithoutCalling(t *testing.T) {
 }
 
 func TestGenerateErrors(t *testing.T) {
+	t.Cleanup(elevenlabs.SetRetryPause(time.Millisecond))
 	answer := func(status int, body string) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(status)
