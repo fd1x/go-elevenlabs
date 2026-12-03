@@ -200,6 +200,7 @@ func TestGenerateRetriesOnceOnlyWhatMayPass(t *testing.T) {
 		"refusal":                  {[]int{400}, 1, false},
 		"quota":                    {[]int{429}, 1, false},
 		"key":                      {[]int{401}, 1, false},
+		"not 5xx":                  {[]int{600}, 1, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var calls atomic.Int32

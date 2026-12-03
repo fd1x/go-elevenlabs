@@ -229,7 +229,7 @@ func (c *Client) generateOnce(ctx context.Context, key Key, path string, body []
 func retriable(err error) bool {
 	var status *StatusError
 	if errors.As(err, &status) {
-		return status.Status >= http.StatusInternalServerError
+		return status.Status >= 500 && status.Status <= 599
 	}
 	return errors.Is(err, ErrUnreachable) || errors.Is(err, ErrTimeout)
 }
