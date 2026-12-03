@@ -66,7 +66,9 @@ Compare with `errors.Is`, and with `errors.As` for `*StatusError`, a refusal tha
 | Studio | `ErrStudio`, also in place of `ErrKey`; `ErrStudioTimeout` where it may have changed something |
 
 A timeout with a name of its own means that the change may have gone through, except for `ErrSampleTimeout`. Arguments that cannot be
-valid are refused before anything is sent. **A generation is never retried**, since one that failed here may still have been charged.
+valid are refused before anything is sent.
+**A generation is retried once**, after a second, when ElevenLabs could not be reached, did not answer in time or failed on its side (5xx).
+A refusal, 429 included, is never retried, and neither is an answer that arrived but was cut short, because ElevenLabs had already made that generation. Either try may have been charged.
 
 ## Testing
 

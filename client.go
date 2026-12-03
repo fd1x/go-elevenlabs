@@ -2,8 +2,8 @@
 // the account's voices and models, designing voices, and the text of Studio
 // projects.
 //
-// A generation is never retried: one that failed here may still have been
-// charged.
+// A generation that failed for a passing reason is retried once, so a
+// failure here may have been charged twice.
 package elevenlabs
 
 import (
@@ -186,10 +186,20 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, erro
 	if err != nil {
 		return Speech{}, fmt.Errorf("encode the request: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	audio, header, err := c.exchange(ctx, key, http.MethodPost, "/v1/text-to-speech/"+url.PathEscape(r.VoiceID)+"?output_format="+cmp.Or(r.OutputFormat, OutputFormat),
-		jsonType, body, MaxAudioBytes)
+	path := "/v1/text-to-speech/" + url.PathEscape(r.VoiceID) + "?output_format=" + cmp.Or(r.OutputFormat, OutputFormat)
+	audio, header, err := c.generateOnce(ctx, key, path, body)
+	if retriable(err) && ctx.Err() == nil {
+		pause := time.NewTimer(retryPause)
+		select {
+		case <-pause.C:
+		case <-ctx.Done():
+			pause.Stop()
+		}
+		// Both can be ready at once, and select picks either; a caller that gave up gets the first failure.
+		if ctx.Err() == nil {
+			audio, header, err = c.generateOnce(ctx, key, path, body)
+		}
+	}
 	if errors.Is(err, errTooLarge) {
 		return Speech{}, ErrAudio
 	}
@@ -208,6 +218,29 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, erro
 		return id
 	}
 	return Speech{Audio: audio, HistoryItemID: named("history-item-id"), RequestID: named("request-id")}, nil
+}
+
+// retryPause is the wait before a generation's one retry.
+var retryPause = time.Second
+
+func (c *Client) generateOnce(ctx context.Context, key Key, path string, body []byte) ([]byte, http.Header, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	return c.exchange(ctx, key, http.MethodPost, path, jsonType, body, MaxAudioBytes)
+}
+
+// retriable is a failure that may pass on a second try: ElevenLabs was not
+// reached, did not answer in time, or failed on its side. A refusal is final,
+// and so is an answer that arrived but was cut short: that generation was made.
+func retriable(err error) bool {
+	if errors.As(err, new(answered)) {
+		return false
+	}
+	var status *StatusError
+	if errors.As(err, &status) {
+		return status.Status >= 500 && status.Status <= 599
+	}
+	return errors.Is(err, ErrUnreachable) || errors.Is(err, ErrTimeout)
 }
 
 func isMP3(b []byte) bool {
@@ -308,7 +341,7 @@ func (c *Client) exchange(ctx context.Context, key Key, method, path, contentTyp
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return nil, nil, transportError(ctx, err)
+		return nil, nil, answered{transportError(ctx, err)}
 	}
 	if int64(len(b)) > limit {
 		return nil, nil, errTooLarge
@@ -324,6 +357,11 @@ func because(err error, said string) error {
 	}
 	return fmt.Errorf("%w: %s", err, said)
 }
+
+// answered is a failure after ElevenLabs had answered, so a generation was made.
+type answered struct{ error }
+
+func (a answered) Unwrap() error { return a.error }
 
 func transportError(ctx context.Context, err error) error {
 	var timeout interface{ Timeout() bool }
