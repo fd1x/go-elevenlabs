@@ -249,3 +249,21 @@ func TestGenerateDoesNotRetryOnceTheCallerGaveUp(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, int32(1), calls.Load(), "the pause outlasts the caller")
 }
+
+func TestGenerateRetriesADroppedConnectionAndSucceeds(t *testing.T) {
+	t.Cleanup(elevenlabs.SetRetryPause(time.Millisecond))
+	var calls atomic.Int32
+	c := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			if conn, _, err := http.NewResponseController(w).Hijack(); assert.NoError(t, err) {
+				_ = conn.Close()
+			}
+			return
+		}
+		_, _ = io.WriteString(w, "ID3 audio")
+	}), time.Second)
+	speech, err := c.Generate(t.Context(), key, request)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("ID3 audio"), speech.Audio)
+	assert.Equal(t, int32(2), calls.Load())
+}
