@@ -226,7 +226,7 @@ func (c *Client) generateOnce(ctx context.Context, key Key, path string, body []
 
 // retriable is a failure that may pass on a second try: ElevenLabs was not
 // reached, did not answer in time, or failed on its side. A refusal is final,
-// and so is an answer cut short, which was made and charged.
+// and so is an answer that arrived but was cut short: that generation was made.
 func retriable(err error) bool {
 	if errors.As(err, new(answered)) {
 		return false
