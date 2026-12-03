@@ -221,7 +221,7 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, erro
 }
 
 // retryPause is the wait before a generation's one retry.
-var retryPause = time.Second
+var retryPause = 5 * time.Second
 
 func (c *Client) generateOnce(ctx context.Context, key Key, path string, body []byte) ([]byte, http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
