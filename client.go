@@ -189,10 +189,15 @@ func (c *Client) Generate(ctx context.Context, key Key, r Request) (Speech, erro
 	path := "/v1/text-to-speech/" + url.PathEscape(r.VoiceID) + "?output_format=" + cmp.Or(r.OutputFormat, OutputFormat)
 	audio, header, err := c.generateOnce(ctx, key, path, body)
 	if retriable(err) && ctx.Err() == nil {
+		pause := time.NewTimer(retryPause)
 		select {
-		case <-time.After(retryPause):
-			audio, header, err = c.generateOnce(ctx, key, path, body)
+		case <-pause.C:
 		case <-ctx.Done():
+			pause.Stop()
+		}
+		// Both can be ready at once, and select picks either; a caller that gave up gets the first failure.
+		if ctx.Err() == nil {
+			audio, header, err = c.generateOnce(ctx, key, path, body)
 		}
 	}
 	if errors.Is(err, errTooLarge) {
