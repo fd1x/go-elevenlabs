@@ -93,3 +93,10 @@ See the [contributing guidelines](https://github.com/fd1x/.github/blob/main/CONT
 ## License
 
 Apache 2.0 — see [LICENSE](LICENSE). ElevenLabs is a trademark of its owner.
+
+## Notes
+
+**A retried generation can be charged twice.** When the first try times out or fails on ElevenLabs' side, it may still have
+been made and billed, and the retry is billed again. This is accepted: one retry after a transient failure is worth more than the
+rare duplicate charge. A caller that can't afford it passes a context that ends before the five-second pause, so the retry is
+never sent.
