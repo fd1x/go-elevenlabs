@@ -1,15 +1,15 @@
 ---
 
-# Managed by fd1x/infrastructure-github.
+# Rendered from a shared template and pushed by Terraform.
 # Manual edits will be overwritten on the next `terraform apply`.
 
 # see https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 version: 2
 
-# `github-actions` is deliberately absent. Every workflow in this fleet is
-# rendered from infrastructure-github, so a Dependabot bump to one is
-# overwritten on the next apply; action versions live in that repository's
-# `local.versions` instead.
+# `github-actions` is deliberately absent. Every workflow in this repository
+# is rendered from a shared template, so a Dependabot bump to one is
+# overwritten on the next apply; action versions are pinned in the template
+# source instead.
 updates:
   - package-ecosystem: "gomod"
     directory: "/"
