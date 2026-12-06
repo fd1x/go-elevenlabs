@@ -31,4 +31,4 @@ concurrency:
 jobs:
   tag:
     name: tag
-    uses: fd1x/.github/.github/workflows/go-module-tag.yml@9a2bd69f1a72e5674c46343e3252c5e4de301f73  # v20261206-7
+    uses: fd1x/.github/.github/workflows/go-module-tag.yml@bffa193baa2872d71ddad4418b84d1262c5eff5d  # v20261206-8
