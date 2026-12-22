@@ -17,8 +17,20 @@ includes:
     taskfile: ../tooling/taskfiles/markdown.yml
     flatten: true
     optional: true
+  css:
+    taskfile: ../tooling/taskfiles/css.yml
+    flatten: true
+  js:
+    taskfile: ../tooling/taskfiles/js.yml
+    flatten: true
+  prose:
+    taskfile: ../tooling/taskfiles/prose.yml
+    flatten: true
   semgrep:
     taskfile: ../tooling/taskfiles/semgrep.yml
+    flatten: true
+  shell:
+    taskfile: ../tooling/taskfiles/shell.yml
     flatten: true
   yaml:
     taskfile: ../tooling/taskfiles/yaml.yml
@@ -27,8 +39,12 @@ includes:
 
 tasks:
   lint:
-    desc: Lint Go, Markdown and YAML
+    desc: Run every linter CI runs
     cmds:
       - task: lint-go
       - task: lint-markdown
       - task: lint-yaml
+      - task: lint-prose
+      - task: lint-shell
+      - task: lint-js
+      - task: lint-css
